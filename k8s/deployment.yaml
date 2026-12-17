@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: wisecow
-          image: wisecow:v1
+          image: ghcr.io/angelo-1/wisecow-task-angelo:954f7c5c923ed1d5ece622741ae8530b5f0a49d8
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
