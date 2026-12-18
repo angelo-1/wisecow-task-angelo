@@ -1,41 +1,33 @@
-# Step 2: Deploy to Kubernetes locally
+# Kubernetes deployment
 
-Prerequisite: build and test `wisecow:v1` using the Dockerfile first. Enable Kubernetes in Docker Desktop and wait for it to become ready. Install kubectl or use Docker Desktop's bundled kubectl if it is not on PATH.
-
-Run these commands from C:\Tasks\wisecow in PowerShell:
+Enable Docker Desktop Kubernetes and confirm that the node is Ready. Run commands from the repository directory in PowerShell.
 
 ```powershell
 kubectl config use-context docker-desktop
 kubectl get nodes
-docker build -t wisecow:v1 .
 kubectl create namespace wisecow --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply --dry-run=server -n wisecow -f k8s/
-kubectl apply -n wisecow -f k8s/
+kubectl apply --dry-run=server -n wisecow -f k8s/deployment.yaml -f k8s/service.yaml
+kubectl apply -n wisecow -f k8s/deployment.yaml -f k8s/service.yaml
 kubectl rollout status -n wisecow deployment/wisecow --timeout=180s
-kubectl get pods,svc -n wisecow
+kubectl get pods -n wisecow
+kubectl get services -n wisecow
 kubectl port-forward -n wisecow service/wisecow 8080:80
 ```
 
-Keep port-forward running and visit http://localhost:8080. Press Ctrl+C to stop forwarding. The Deployment runs two replicas; the ClusterIP Service routes to ready pods and port-forward provides local access. The application listens on 4499; the Service exposes port 80.
+Visit http://localhost:8080 while forwarding runs. This is an HTTP diagnostic route. For HTTPS use [TLS.md](TLS.md).
 
-The image uses IfNotPresent so an existing local image can run without a registry. Your Kubernetes node must have the image available: Docker Desktop may use a separate image store depending on its provisioner/settings. If pods show ErrImagePull/ImagePullBackOff, load the image into the cluster's image store or push it to an accessible registry and replace `image: wisecow:v1` with that registry reference. For kind use `kind load docker-image wisecow:v1`; for minikube use `minikube image load wisecow:v1`. The registry workflow will be added in a later step.
+The checked-in Deployment uses a previously published GHCR commit-SHA tag. To select a different release for manual deployment, replace that image reference with the full SHA tag from a successful build. Automatic deployment renders the current build's SHA tag in a temporary manifest without changing this file.
 
-The container runs as UID 10001, has resource limits and startup/readiness/liveness probes, and uses a read-only root filesystem with writable /tmp for the application's FIFO.
+Building `wisecow:v1` locally does not replace the GHCR image selected by the Deployment. If using a local image instead, explicitly change the image reference and ensure the Kubernetes node's image store contains it. For ImagePullBackOff, check tag existence, GHCR package visibility and pod events.
 
-Troubleshooting:
+Two replicas are configured with non-root execution, resource limits, HTTP probes and writable /tmp on an otherwise read-only root filesystem. The Service routes port 80 to container port 4499. kubectl service port-forward chooses a pod for the session; it is not a test of balancing across replicas.
 
 ```powershell
 kubectl describe pods -n wisecow
-kubectl logs -n wisecow deployment/wisecow
+kubectl logs -n wisecow deployment/wisecow --tail=30
 kubectl get events -n wisecow --sort-by=.lastTimestamp
 ```
 
-Commit this step after reviewing and testing it:
+If forwarding exits with a connection reset, check restarts and logs, then restart forwarding. The original netcat application handles requests serially.
 
-```powershell
-git add k8s KUBERNETES.md
-git commit -m "Add Kubernetes deployment and service"
-git push origin main
-```
-
-TLS and automated builds/deployments are subsequent steps. These manifests have not yet been applied to a live cluster from the authoring session.
+Provision Traefik and the TLS Secret before applying k8s/ingress.yaml or running the complete deployment workflow. See [README.md](README.md) for the architecture and CI/CD behavior.

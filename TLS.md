@@ -25,7 +25,7 @@ helm upgrade --install traefik traefik/traefik --namespace traefik --create-name
 kubectl get svc -n traefik
 ```
 
-Record the installed chart version using `helm list -n traefik`; reuse `--version VERSION` when reproducing that installation. Docker Desktop should expose the LoadBalancer service on localhost ports 80 and 443. If these ports are already in use, resolve the conflict or use the alternate port-forward test below.
+Record the installed chart version using `helm list -n traefik`; reuse `--version VERSION` when reproducing that installation. LoadBalancer reachability depends on the Docker Desktop provisioner. The demonstrated setup uses the explicit localhost port-forward on 8443 below; do not assume the service address is reachable from Windows.
 
 ## 3. Generate the certificate outside the repository
 
@@ -57,23 +57,26 @@ Restart the browser if necessary.
 
 ## 5. Verify
 
-```powershell
-kubectl get ingress -n wisecow
-curl.exe -I http://wisecow.local/
-curl.exe --http1.0 --fail --show-error https://wisecow.local/
-```
-
-HTTP should redirect to HTTPS. Open https://wisecow.local and inspect the browser's certificate information. Do not bypass certificate warnings: verify the hostname, mkcert CA installation and TLS Secret if validation fails.
-
-If the Windows curl build does not use the Windows trust store, explicitly supply the CA certificate with `curl.exe --cacert "$(mkcert -CAROOT)\rootCA.pem" --http1.0 https://wisecow.local/`.
-
-If Docker Desktop does not expose localhost:443, use:
+Start forwarding to Traefik and keep this PowerShell window open:
 
 ```powershell
 kubectl port-forward -n traefik service/traefik 8443:443
 ```
 
-Then visit https://wisecow.local:8443. This verifies HTTPS through Traefik but does not test the LoadBalancer or the HTTP redirect. For application connection-reset errors, inspect Wisecow logs separately; the upstream netcat server handles requests serially.
+In another window:
+
+```powershell
+kubectl get ingress -n wisecow
+curl.exe --http1.0 --fail --show-error https://wisecow.local:8443/
+```
+
+Open https://wisecow.local:8443 and inspect the browser's certificate information. Do not bypass certificate warnings; verify the hostname, CA trust and Secret instead. The cow and fortune were displayed at this URL during local setup.
+
+If Windows curl does not use the Windows trust store, use `curl.exe --cacert "$(mkcert -CAROOT)\rootCA.pem" --http1.0 https://wisecow.local:8443/`.
+
+This verifies TLS through Traefik, not LoadBalancer reachability or port-80 redirect behavior. If the LoadBalancer is separately reachable on localhost ports 80/443, test `curl.exe -I http://wisecow.local/` for a redirect and access https://wisecow.local. The redirect is configured but was not verified by the 8443 demonstration.
+
+For application connection resets, inspect Wisecow logs separately; its upstream netcat server handles requests serially.
 
 ## Continuous deployment
 
@@ -93,4 +96,4 @@ kubectl get endpointslices -n wisecow
 - https://doc.traefik.io/traefik/setup/kubernetes/
 - https://github.com/FiloSottile/mkcert
 
-Configuration is prepared; live controller installation and HTTPS verification must be completed on the Docker Desktop machine.
+Local controller installation and browser access over HTTPS were demonstrated. Other machines must install their own local CA/certificate and hostname mapping to reproduce the setup.
