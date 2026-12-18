@@ -118,6 +118,9 @@ jobs:
           [IO.File]::WriteAllText($deploymentFile, ($deployment -join "`n"))
           Invoke-Kubectl apply -n wisecow -f $deploymentFile
           Invoke-Kubectl apply -n wisecow -f k8s/service.yaml
+          Invoke-Kubectl get ingressclass traefik
+          Invoke-Kubectl get secret wisecow-tls -n wisecow
+          Invoke-Kubectl apply -n wisecow -f k8s/ingress.yaml
           Invoke-Kubectl rollout status -n wisecow deployment/wisecow --timeout=180s
           Invoke-Kubectl get pods -n wisecow
           Invoke-Kubectl get services -n wisecow

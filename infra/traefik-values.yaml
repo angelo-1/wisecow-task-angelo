@@ -1,0 +1,15 @@
+# Local Docker Desktop ingress; install once, separately from app releases.
+service:
+  spec:
+    type: LoadBalancer
+providers:
+  kubernetesIngress:
+    enabled: true
+ingressClass:
+  enabled: true
+  isDefaultClass: false
+  name: traefik
+additionalArguments:
+  - --entryPoints.web.http.redirections.entryPoint.to=websecure
+  - --entryPoints.web.http.redirections.entryPoint.scheme=https
+  - --entryPoints.web.http.redirections.entryPoint.permanent=true

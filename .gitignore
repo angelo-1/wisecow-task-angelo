@@ -1,0 +1,9 @@
+# Local TLS material and credentials must never be committed.
+*.pem
+*.key
+*.pfx
+*.p12
+*.kubeconfig
+.env
+.env.*
+certs/
