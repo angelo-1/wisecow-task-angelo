@@ -1,4 +1,4 @@
-name: Build and publish Wisecow
+name: Build, publish and deploy Wisecow
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: wisecow-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -62,3 +66,65 @@ jobs:
             docker push "${image}:latest"
           fi
           echo "Published ${image}:${GITHUB_SHA}" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to Docker Desktop
+    needs: build
+    if: >-
+      github.repository == 'angelo-1/wisecow-task-angelo' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push'
+    runs-on: [self-hosted, Windows, X64, wisecow-local]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Check out deployment manifests
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Check local Kubernetes access
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command kubectl -ErrorAction SilentlyContinue)) {
+            $dockerBin = Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\resources\bin'
+            $env:PATH = "$dockerBin;$env:PATH"
+          }
+          kubectl --context docker-desktop get nodes
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot access Docker Desktop Kubernetes. Check Docker Desktop and runner account.' }
+          (Split-Path (Get-Command kubectl -ErrorAction Stop).Source) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Apply release and verify rollout
+        env:
+          RELEASE_IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Invoke-Kubectl {
+            & kubectl --context docker-desktop @args
+            if ($LASTEXITCODE -ne 0) { throw "kubectl failed with exit code $LASTEXITCODE" }
+          }
+          $namespace = Invoke-Kubectl create namespace wisecow --dry-run=client -o json
+          $namespaceFile = Join-Path $env:RUNNER_TEMP 'wisecow-namespace.json'
+          [IO.File]::WriteAllText($namespaceFile, ($namespace -join "`n"))
+          Invoke-Kubectl apply -f $namespaceFile
+          $image = $env:RELEASE_IMAGE.ToLowerInvariant()
+          $deployment = Invoke-Kubectl set image --local -f k8s/deployment.yaml "wisecow=$image" -o json
+          $deploymentFile = Join-Path $env:RUNNER_TEMP 'wisecow-deployment.json'
+          [IO.File]::WriteAllText($deploymentFile, ($deployment -join "`n"))
+          Invoke-Kubectl apply -n wisecow -f $deploymentFile
+          Invoke-Kubectl apply -n wisecow -f k8s/service.yaml
+          Invoke-Kubectl rollout status -n wisecow deployment/wisecow --timeout=180s
+          Invoke-Kubectl get pods,svc -n wisecow
+          "Deployed image: $image" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          kubectl --context docker-desktop get pods -n wisecow
+          kubectl --context docker-desktop describe deployment wisecow -n wisecow
+          kubectl --context docker-desktop get events -n wisecow --sort-by=.lastTimestamp
