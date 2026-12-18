@@ -80,7 +80,7 @@ jobs:
       contents: read
     defaults:
       run:
-        shell: powershell
+        shell: powershell -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File {0}
     steps:
       - name: Check out deployment manifests
         uses: actions/checkout@v4
