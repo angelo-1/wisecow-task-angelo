@@ -7,3 +7,7 @@
 .env
 .env.*
 certs/
+
+# Generated monitoring reports
+*.log
+*.jsonl

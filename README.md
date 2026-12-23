@@ -31,6 +31,26 @@ The Deployment runs two replicas with startup, readiness and liveness probes, CP
 | .github/workflows/build-image.yml | Build, smoke test, publish and deploy |
 | KUBERNETES.md | Manual deployment and troubleshooting |
 | TLS.md | Local certificate, ingress and hostname setup |
+| scripts/devops/ | Bash system and application health monitoring scripts |
+
+## DevOps health scripts
+
+The repository includes two Bash monitoring scripts in [scripts/devops](scripts/devops):
+
+- `system_health.sh` reports CPU, memory, disk and process health on Linux or WSL.
+- `app_health.sh` checks HTTP/HTTPS availability and exit status for a URL.
+
+Requirements: Bash, `awk`, `curl`, `date`, `sleep` and Linux `/proc` access. On Windows, run the scripts from WSL or another Linux environment, not directly in PowerShell.
+
+```bash
+cd scripts/devops
+bash system_health.sh
+bash system_health.sh --watch --interval 60 --log system-health.log
+bash app_health.sh https://wisecow.local:8443/ --checks 3 --interval 5
+bash tests/test.sh
+```
+
+For local Wisecow checks, keep the Traefik port-forward running and pass the mkcert CA with `--ca-file` if the host certificate is not trusted in WSL. Full options and examples are in [scripts/devops/README.md](scripts/devops/README.md). GitHub Actions runs syntax and behavior checks through `.github/workflows/devops-scripts.yml`.
 
 ## Prerequisites
 
@@ -107,6 +127,24 @@ Application deployment, automated deployment and browser access to the cow/fortu
 This is a local deployment, not a public website. Certificates are signed by a local CA, not a public certificate authority. TLS terminates at Traefik; internal service traffic is HTTP. Port forwarding on 8443 verifies HTTPS but not LoadBalancer reachability or the configured port-80 HTTP redirect. A production deployment would need suitable hosting, DNS, publicly trusted certificate management and isolated deployment credentials.
 
 Private keys and the mkcert CA must never be committed. The local certificate files are stored outside the repository in C:\Tasks\wisecow-certs; matching key/certificate patterns are also ignored by Git.
+
+## Problem Statement 2: Bash automation
+
+Two objectives are implemented in [scripts/devops](scripts/devops/README.md):
+
+1. **System Health Monitoring**: Linux CPU, memory, disk and process checks with configurable thresholds and console/log alerts.
+2. **Application Health Checker**: HTTP(S) status checks, timeouts, configurable accepted codes, repeated checks and sampled availability reports.
+
+Run in Ubuntu/WSL from the repository root:
+
+```bash
+cd scripts/devops
+bash tests/test.sh
+bash system_health.sh
+bash app_health.sh https://example.com/ --checks 3 --interval 5
+```
+
+For an intentional alert and logging test, run `bash system_health.sh --max-processes 1 --log health.log`; it should exit 1 when more than one process is observed. Generated logs are ignored. See [the validation record](scripts/devops/VALIDATION.md) for observed WSL results and limitations. The separate [Bash test workflow](.github/workflows/devops-scripts.yml) runs on a GitHub-hosted Ubuntu runner.
 
 ## Attribution and license
 
